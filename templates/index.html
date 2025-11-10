@@ -781,52 +781,21 @@
             margin: 0 0 20px 0; /* 移除左右边距 */
         }
 
-        /* 不同Engine的颜色区分 */
-        .forum-message.agent:has(.forum-message-header:contains("Query Engine")) {
-            background-color: #eaf1f8;
-            border-color: #608ab1;
-        }
+        /* 备用方案：通过JavaScript添加的类 */
+        .forum-message.query-engine {
+            background-color: #eaf1f8;
+            border-color: #608ab1;
+        }
 
-        .forum-message.agent:has(.forum-message-header:contains("QUERY Engine")) {
-            background-color: #eaf1f8;
-            border-color: #608ab1;
-        }
+        .forum-message.insight-engine {
+            background-color: #f2ebf3;
+            border-color: #8e6a9f;
+        }
 
-        .forum-message.agent:has(.forum-message-header:contains("Insight Engine")) {
-            background-color: #f2ebf3;
-            border-color: #8e6a9f;
-        }
-
-        .forum-message.agent:has(.forum-message-header:contains("INSIGHT Engine")) {
-            background-color: #f2ebf3;
-            border-color: #8e6a9f;
-        }
-
-        .forum-message.agent:has(.forum-message-header:contains("Media Engine")) {
-            background-color: #ebf2ea;
-            border-color: #6a9a6e;
-        }
-
-        .forum-message.agent:has(.forum-message-header:contains("MEDIA Engine")) {
-            background-color: #ebf2ea;
-            border-color: #6a9a6e;
-        }
-
-        /* 备用方案：通过JavaScript添加的类 */
-        .forum-message.query-engine {
-            background-color: #eaf1f8;
-            border-color: #608ab1;
-        }
-
-        .forum-message.insight-engine {
-            background-color: #f2ebf3;
-            border-color: #8e6a9f;
-        }
-
-        .forum-message.media-engine {
-            background-color: #ebf2ea;
-            border-color: #6a9a6e;
-        }
+        .forum-message.media-engine {
+            background-color: #ebf2ea;
+            border-color: #6a9a6e;
+        }
 
         .forum-message.agent.QUERY {
             background-color: #eaf1f8;
@@ -838,10 +807,10 @@
             border-color: #608ab1;
         }
 
-        .forum-message.agent.MEDIA {
-            background-color: #ebf2ea;
-            border-color: #6a9a6e;
-        }
+        .forum-message.agent.MEDIA {
+            background-color: #ebf2ea;
+            border-color: #6a9a6e;
+        }
 
         .forum-message.agent.media-engine {
             background-color: #ebf2ea;
@@ -857,7 +826,6 @@
             background-color: #f2ebf3;
             border-color: #8e6a9f;
         }
-        
         /* HOST主持人样式 */
         .forum-message.host {
             align-self: stretch;
@@ -1111,8 +1079,7 @@
             <div class="config-modal-footer">
                 <div class="config-status-message" id="configStatusMessage"></div>
                 <div class="config-modal-footer-actions">
-                    <button class="config-save-button" id="saveConfigButton">保存</button>
-                    <button class="config-start-button" id="startSystemButton">保存并启动系统</button>
+                    <button class="config-save-button" id="saveConfigButton">Save Configuration</button>
                 </div>
             </div>
         </div>
@@ -1136,14 +1103,8 @@
         let configValues = {};
         let configDirty = false;
         let configAutoRefreshTimer = null;
-        let systemStarted = false;
-        let systemStarting = false;
-        let configModalLocked = false;
 
         const CONFIG_ENDPOINT = '/api/config';
-        const SYSTEM_STATUS_ENDPOINT = '/api/system/status';
-        const SYSTEM_START_ENDPOINT = '/api/system/start';
-        const START_BUTTON_DEFAULT_TEXT = '保存并启动系统';
 
         const configFieldGroups = [
             {
@@ -1245,7 +1206,6 @@
         document.addEventListener('DOMContentLoaded', function() {
             initializeSocket();
             initializeEventListeners();
-            ensureSystemReadyOnLoad();
             updateTime();
             setInterval(updateTime, 1000);
             checkStatus();
@@ -1351,11 +1311,6 @@
             const saveConfigButton = document.getElementById('saveConfigButton');
             if (saveConfigButton) {
                 saveConfigButton.addEventListener('click', () => saveConfigUpdates());
-            }
-
-            const startSystemButton = document.getElementById('startSystemButton');
-            if (startSystemButton) {
-                startSystemButton.addEventListener('click', () => startSystem());
             }
 
             const configModal = document.getElementById('configModal');
@@ -1670,141 +1625,7 @@
             }
         }
 
-        function updateStartButtonState() {
-            const startButton = document.getElementById('startSystemButton');
-            if (!startButton) {
-                return;
-            }
-
-            if (systemStarting) {
-                startButton.disabled = true;
-                startButton.textContent = '启动中...';
-            } else if (systemStarted) {
-                startButton.disabled = true;
-                startButton.textContent = '系统已启动';
-            } else {
-                startButton.disabled = false;
-                startButton.textContent = START_BUTTON_DEFAULT_TEXT;
-            }
-        }
-
-        function updateConfigCloseButton() {
-            const closeButton = document.getElementById('closeConfigModal');
-            if (!closeButton) {
-                return;
-            }
-            if (configModalLocked && !systemStarted) {
-                closeButton.setAttribute('disabled', 'disabled');
-            } else {
-                closeButton.removeAttribute('disabled');
-            }
-        }
-
-        function applySystemState(state) {
-            if (!state) {
-                return;
-            }
-            if (Object.prototype.hasOwnProperty.call(state, 'started')) {
-                systemStarted = !!state.started;
-            }
-            if (Object.prototype.hasOwnProperty.call(state, 'starting')) {
-                systemStarting = !!state.starting;
-            }
-            updateStartButtonState();
-            updateConfigCloseButton();
-        }
-
-        async function fetchSystemStatus() {
-            try {
-                const response = await fetch(SYSTEM_STATUS_ENDPOINT);
-                const data = await response.json();
-                if (data && data.success) {
-                    applySystemState(data);
-                }
-                return data;
-            } catch (error) {
-                console.error('获取系统状态失败', error);
-                return null;
-            }
-        }
-
-        async function ensureSystemReadyOnLoad() {
-            const status = await fetchSystemStatus();
-            if (!status || !status.success) {
-                openConfigModal({
-                    lock: true,
-                    message: '无法获取系统状态，请检查配置后重试。'
-                });
-                return;
-            }
-
-            if (!status.started) {
-                openConfigModal({
-                    lock: true,
-                    message: '请先确认配置，然后点击“保存并启动系统”'
-                });
-            } else {
-                applySystemState(status);
-                configModalLocked = false;
-            }
-        }
-
-        async function startSystem() {
-            if (systemStarting) {
-                setConfigStatus('系统正在启动，请稍候...', '');
-                return;
-            }
-
-            systemStarting = true;
-            updateStartButtonState();
-
-            try {
-                if (configDirty) {
-                    setConfigStatus('检测到未保存的修改，正在保存配置...', '');
-                    const saved = await saveConfigUpdates({ silent: true });
-                    if (!saved) {
-                        systemStarting = false;
-                        updateStartButtonState();
-                        return;
-                    }
-                }
-
-                setConfigStatus('正在启动系统...', '');
-                const response = await fetch(SYSTEM_START_ENDPOINT, { method: 'POST' });
-                const data = await response.json();
-                if (!response.ok || !data.success) {
-                    const message = data && data.message ? data.message : '系统启动失败';
-                    throw new Error(message);
-                }
-
-                showMessage('系统启动成功', 'success');
-                setConfigStatus('系统启动成功', 'success');
-                applySystemState({ started: true, starting: false });
-                configModalLocked = false;
-
-                setTimeout(() => {
-                    closeConfigModal();
-                }, 800);
-
-                setTimeout(() => {
-                    checkStatus();
-                }, 1000);
-
-                setTimeout(() => {
-                    window.location.reload();
-                }, 1200);
-            } catch (error) {
-                setConfigStatus(`系统启动失败: ${error.message}`, 'error');
-                showMessage(`系统启动失败: ${error.message}`, 'error');
-                applySystemState({ started: false, starting: false });
-            } finally {
-                systemStarting = false;
-                updateStartButtonState();
-                await fetchSystemStatus();
-            }
-        }
-
-        // 执行搜索
+                // 执行搜索
         function performSearch() {
             const query = document.getElementById('searchInput').value.trim();
             if (!query) {
@@ -2555,7 +2376,7 @@
                 const restContent = logLine.substring(timeMatch[0].length).trim();
                 
                 // 解析源标签
-                const sourceMatch = restContent.match(/^\[([^\]]+)\]\s*(.*)$/);
+                const sourceMatch = restContent.match(/^\<span class="forum-message-header">([^<]+)<\/span>\s*(.*)$/);
                 if (!sourceMatch) return null;
                 
                 const source = sourceMatch[1];
@@ -3005,7 +2826,7 @@
                             if (jsonData.html_content) {
                                 htmlContent = jsonData.html_content;
                                 // 处理转义字符
-                                htmlContent = htmlContent.replace(/\\"/g, '"').replace(/\\n/g, '\n');
+                                htmlContent = htmlContent.replace(/\\\"/g, '"').replace(/\\n/g, '\n');
                             }
                         }
                     }

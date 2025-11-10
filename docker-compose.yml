@@ -1,26 +1,68 @@
 version: "3.9"
 
 services:
-  bettafish:
-    image: ghcr.io/666ghj/bettafish:latest
-    # Speed up mirror
-    # image: ghcr.nju.edu.cn/666ghj/bettafish:latest
-    container_name: bettafish
+  main-app:
+    build: .
+    container_name: bettafish-main-app
     restart: unless-stopped
-    environment:
-      - PYTHONUNBUFFERED=1
-      - STREAMLIT_SERVER_ENABLE_FILE_WATCHER=false
     ports:
       - "5000:5000"
-      - "8501:8501"
-      - "8502:8502"
-      - "8503:8503"
     volumes:
       - ./logs:/app/logs
       - ./final_reports:/app/final_reports
       - ./insight_engine_streamlit_reports:/app/insight_engine_streamlit_reports
       - ./media_engine_streamlit_reports:/app/media_engine_streamlit_reports
       - ./query_engine_streamlit_reports:/app/query_engine_streamlit_reports
+    env_file:
+      - .env
+    command: python app.py
+    depends_on:
+      - query-engine
+      - media-engine
+      - insight-engine
+      - db
+
+  query-engine:
+    build: .
+    container_name: bettafish-query-engine
+    restart: unless-stopped
+    ports:
+      - "8503:8503"
+    volumes:
+      - ./logs:/app/logs
+    env_file:
+      - .env
+    environment:
+      - PORT=8503
+    command: python QueryEngine/api.py
+
+  media-engine:
+    build: .
+    container_name: bettafish-media-engine
+    restart: unless-stopped
+    ports:
+      - "8502:8502"
+    volumes:
+      - ./logs:/app/logs
+    env_file:
+      - .env
+    environment:
+      - PORT=8502
+    command: python MediaEngine/api.py
+
+  insight-engine:
+    build: .
+    container_name: bettafish-insight-engine
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./logs:/app/logs
+    env_file:
+      - .env
+    environment:
+      - PORT=8501
+    command: python InsightEngine/api.py
 
   db:
     image: postgres:15
@@ -29,10 +71,10 @@ services:
     env_file:
       - .env
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-bettafish}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bettafish}
-      POSTGRES_DB: ${POSTGRES_DB:-bettafish}
+      POSTGRES_USER: ${DB_USER:-bettafish}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-bettafish}
+      POSTGRES_DB: ${DB_NAME:-bettafish}
     ports:
-      - "${POSTGRES_PORT:-5444}:5432"
+      - "${DB_PORT:-5444}:5432"
     volumes:
       - ./db_data:/var/lib/postgresql/data
