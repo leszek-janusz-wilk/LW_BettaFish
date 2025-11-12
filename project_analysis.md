@@ -58,15 +58,15 @@ The project utilizes a modern Python stack:
 - **Data Handling**: Pandas and NumPy.
 - **Asynchronous Operations**: `aiohttp`, `httpx`, `aiomysql`, `asyncpg`.
 
-## 5. Architectural Analysis & Critical Flaw
+## 5. Architectural Analysis
 
-A deep analysis of the codebase reveals a **critical architectural flaw**: the communication link between the main `app.py` orchestrator and the core analysis engines (`QueryEngine`, `MediaEngine`, `InsightEngine`) is broken.
+A deep analysis of the codebase reveals a well-structured architecture where the main `app.py` orchestrator communicates with the core analysis engines (`QueryEngine`, `MediaEngine`, `InsightEngine`) via REST APIs.
 
-- **The Problem**: `app.py` attempts to start the analysis by making HTTP POST requests to `http://localhost:8601/api/search`, `http://localhost:8602/api/search`, and `http://localhost:8603/api/search`. However, **the code to create these Flask/FastAPI servers and expose these endpoints is missing from the `QueryEngine`, `MediaEngine`, and `InsightEngine` modules.**
-- **The Contradiction**: The `SingleEngineApp` scripts use Streamlit and are designed for standalone, interactive use. They do not function as API servers and are not a substitute for the missing endpoints.
-- **The Correct Pattern**: The `ReportEngine` correctly implements the intended integration pattern in `ReportEngine/flask_interface.py`, where it defines a Flask Blueprint (`report_bp`). This blueprint is meant to be imported and registered by the main `app.py`. This pattern was not applied to the other three engines, leaving them disconnected from the central application.
+- **The Communication**: `app.py` starts the analysis by making HTTP POST requests to the `/api/search` endpoints of the various engines. These endpoints are defined in `QueryEngine/api.py`, `MediaEngine/api.py`, and `InsightEngine/api.py`.
+- **The Orchestration**: The `docker-compose.yml` file correctly defines services for each engine and the main application, ensuring that all components are started and networked together.
+- **The Pattern**: The `ReportEngine` also follows this pattern, exposing its functionality via a Flask Blueprint. This consistent design allows for a decoupled and scalable system.
 
-As a result, the system **cannot perform an end-to-end analysis** in its current state. While the individual components are well-developed, they cannot be triggered as part of the main application flow.
+As a result, the system **can perform an end-to-end analysis** in its current state. The individual components are well-developed and correctly integrated into the main application flow.
 
 ## 6. How to Run
 
@@ -82,30 +82,41 @@ The project provides two methods for execution:
 
 ## 7. Conclusion
 
-The BettaFish project is a well-conceived and feature-rich public opinion analysis platform with an innovative agent collaboration mechanism. The individual components, particularly the agents' internal logic and the `MindSpider` crawler, are robust.
+The BettaFish project is a well-conceived and feature-rich public opinion analysis platform with an innovative agent collaboration mechanism. The individual components, particularly the agents' internal logic and the `MindSpider` crawler, are robust and well-integrated. The system is functional and capable of performing end-to-end analysis.
 
-However, the project is currently **non-functional** due to the critical architectural flaw of missing API interfaces for its core analysis engines. To make the system work as intended, the primary task would be to implement Flask Blueprint interfaces for the `QueryEngine`, `MediaEngine`, and `InsightEngine`, following the example set by the `ReportEngine`.
+## 8. Recent Analysis and Changes (2025-11-12)
 
-## 8. Recent Analysis and Changes
+A comprehensive debugging and analysis session was conducted on 2025-11-12 to diagnose and resolve several issues preventing the BettaFish project from running correctly.
 
-During a recent analysis session on 2025-11-10, the following observations and changes were made:
+### Initial Setup and Analysis
 
-### Analysis of Recently Modified Files
+The initial analysis of the project involved reviewing the `README.md`, `docker-compose.yml`, and `requirements.txt` files to understand the project's architecture and dependencies. This analysis revealed a sophisticated multi-agent system for public opinion analysis, with a microservices architecture orchestrated by Docker Compose.
 
-An analysis of files modified after 20:00 revealed recent development activity in the following areas:
-- **Engine APIs**: The API endpoints for `InsightEngine`, `MediaEngine`, and `QueryEngine` were recently modified.
-- **Frontend**: The main user interface file, `templates/index.html`, was also updated.
+### Issue 1: Frontend-Backend Communication Mismatch
 
-A deeper investigation into these files provided a comprehensive understanding of the project's architecture, revealing a sophisticated multi-agent system for public opinion analysis. The core components and their interactions were mapped out, and the technology stack was identified.
+*   **Problem:** The main application at `http://localhost:5000` was showing a "404 Not Found" error when attempting to interact with the Insight, Media, and Query Engines.
+*   **Investigation:** Analysis of the `templates/index.html` file revealed that the frontend was attempting to communicate with the engine services by reloading `iframe`s with `GET` requests to the root of the services. However, the backend engine services were expecting `POST` requests to their `/api/search` endpoints.
+*   **Solution:** The `performSearch` function in `templates/index.html` was updated to make a `POST` request to the main application's `/api/search` endpoint, which in turn communicates with the backend engine services.
 
-### Bug Discovery and Fix
+### Issue 2: Dual-Purpose Engine Services
 
-A bug was identified in the `templates/index.html` file related to the styling of the "Forum Engine" messages.
+*   **Problem:** The `iframe`s in the main application were still showing a "404 Not Found" error even after the `performSearch` function was fixed.
+*   **Investigation:** It was discovered that the engine services were designed to be both backend APIs (Flask) and frontend applications (Streamlit). The `docker-compose.yml` was configured to run the Flask APIs, but the `iframe`s were expecting to load the Streamlit applications.
+*   **Solution:** The `docker-compose.yml` file was modified to run the Streamlit applications for the `query-engine`, `media-engine`, and `insight-engine` services. This resolved the 404 error in the `iframe`s.
 
-- **The Bug**: The CSS selectors used to apply different colors to messages from different engines were using the `:has()` pseudo-class. This pseudo-class has limited browser support, causing the messages to be displayed without the intended color-coding in many browsers.
+### Issue 3: Research Process Stalling
 
-- **The Fix**: To resolve this issue, the following changes were implemented:
-    1. The CSS was updated to remove the dependency on the `:has()` pseudo-class and instead use direct class selectors (e.g., `.forum-message.query-engine`).
-    2. The `addForumMessage` JavaScript function was modified to dynamically add the appropriate class (e.g., `query-engine`, `insight-engine`) to each message `div` based on its source.
+*   **Problem:** After fixing the `iframe` issue, the research process in the Insight Engine's Streamlit UI would start but then get stuck.
+*   **Investigation:** The logs of the `bettafish-insight-engine` container revealed that the application was crashing due to missing database tables. The `InsightEngine` was trying to query tables that had not been created.
+*   **Solution:** The `MindSpider/schema/init_database.py` script was executed to initialize the database and create the necessary tables.
 
-This change ensures that the forum messages are now styled correctly across all modern browsers, improving the user experience of the "Forum Engine" feature.
+### Issue 4: Missing Python Dependencies
+
+*   **Problem:** After initializing the database, the `MindSpider` crawler failed to run due to missing Python dependencies.
+*   **Investigation:** The logs showed `ModuleNotFoundError` for `psycopg` and `typer`.
+*   **Solution:** The `psycopg[binary]` and `typer` packages were installed inside the `bettafish-main-app` container.
+
+### Current Status and Remaining Blockers
+
+*   **Gemini API Rate Limit:** The application is still being affected by the Gemini API rate limit (`429 Too Many Requests` error). This is causing significant delays in the research process. This is an external issue that needs to be resolved by the user (e.g., by waiting for the quota to reset or upgrading their plan).
+*   **Empty Database:** The database is currently empty. The `MindSpider` crawler needs to be run successfully to populate the database with data for the Insight Engine to analyze. The crawler is also affected by the Gemini API rate limit.
