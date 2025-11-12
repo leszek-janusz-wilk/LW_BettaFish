@@ -34,7 +34,7 @@ services:
       - .env
     environment:
       - PORT=8503
-    command: python QueryEngine/api.py
+    command: streamlit run SingleEngineApp/query_engine_streamlit_app.py --server.port 8503
 
   media-engine:
     build: .
@@ -48,7 +48,7 @@ services:
       - .env
     environment:
       - PORT=8502
-    command: python MediaEngine/api.py
+    command: streamlit run SingleEngineApp/media_engine_streamlit_app.py --server.port 8502
 
   insight-engine:
     build: .
@@ -62,7 +62,7 @@ services:
       - .env
     environment:
       - PORT=8501
-    command: python InsightEngine/api.py
+    command: streamlit run SingleEngineApp/insight_engine_streamlit_app.py --server.port 8501
 
   db:
     image: postgres:15

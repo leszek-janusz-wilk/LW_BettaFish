@@ -1637,59 +1637,40 @@
             button.disabled = true;
             button.innerHTML = '<span class="loading"></span> 搜索中...';
 
-            // 清除现有报告，重置自动生成标志，为新搜索做准备
-            const reportPreview = document.getElementById('reportPreview');
-            if (reportPreview) {
-                reportPreview.innerHTML = '<div class="report-loading">等待新的搜索结果生成报告...</div>';
-            }
-            
-            // 清除任务进度显示
-            const taskProgressArea = document.getElementById('taskProgressArea');
-            if (taskProgressArea) {
-                taskProgressArea.innerHTML = '';
-            }
-            
-            // 重置自动生成相关标志
-            autoGenerateTriggered = false;
-            reportTaskId = null;
-            
-            // 停止可能正在进行的轮询
-            if (reportPollingInterval) {
-                clearInterval(reportPollingInterval);
-                reportPollingInterval = null;
-            }
+            fetch('/api/search', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ query: query }),
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showMessage('搜索请求已发送，正在启动引擎...', 'success');
+                    
+                    // Now, trigger the Streamlit apps in the iframes
+                    const ports = { insight: 8501, media: 8502, query: 8503 };
+                    Object.keys(ports).forEach(app => {
+                        if (preloadedIframes[app]) {
+                            const searchUrl = `http://${window.location.hostname}:${ports[app]}?query=${encodeURIComponent(query)}&auto_search=true`;
+                            console.log(`向 ${app} 发送搜索请求: ${searchUrl}`);
+                            preloadedIframes[app].src = searchUrl;
+                        }
+                    });
 
-            // 确保所有iframe已初始化
-            if (!iframesInitialized) {
-                preloadIframes();
-            }
-            
-            // 向所有运行中的应用发送搜索请求（通过刷新iframe传递参数）
-            let totalRunning = 0;
-            const ports = { insight: 8501, media: 8502, query: 8503 };
-            
-            Object.keys(appStatus).forEach(app => {
-                if (appStatus[app] === 'running' && preloadedIframes[app]) {
-                    totalRunning++;
-                    
-                    // 构建搜索URL
-                    const searchUrl = `http://${window.location.hostname}:${ports[app]}?query=${encodeURIComponent(query)}&auto_search=true`;
-                    console.log(`向 ${app} 发送搜索请求: ${searchUrl}`);
-                    
-                    // 直接更新主iframe的src来传递搜索参数
-                    preloadedIframes[app].src = searchUrl;
+                } else {
+                    showMessage(`搜索失败: ${data.message}`, 'error');
                 }
+            })
+            .catch(error => {
+                console.error('搜索请求失败:', error);
+                showMessage('搜索请求失败，请检查控制台日志', 'error');
+            })
+            .finally(() => {
+                button.disabled = false;
+                button.innerHTML = '开始';
             });
-            
-            if (totalRunning === 0) {
-                button.disabled = false;
-                button.innerHTML = '搜索';
-                showMessage('没有运行中的应用，无法执行搜索', 'error');
-            } else {
-                button.disabled = false;
-                button.innerHTML = '搜索';
-                showMessage(`搜索请求已发送到 ${totalRunning} 个应用，页面将刷新以开始研究`, 'success');
-            }
         }
 
         // 切换应用
